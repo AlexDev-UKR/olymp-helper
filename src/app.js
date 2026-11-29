@@ -1,4 +1,51 @@
 "use strict";
+const UI_VER="1.2.14";
+// ---- захист від частково оновлених файлів і збоїв під час запуску ----
+const ERRLOG=[],MISSING=new Set(),DYN_IDS=new Set(["empty","fempty","qnIn","spSetName"]);let READY=false,fatalShown=false;
+function logErr(m,s){
+  ERRLOG.unshift({t:new Date().toLocaleTimeString("uk-UA"),m:String(m&&m.message||m||"").slice(0,300),s:String(s||"").slice(0,160)});
+  ERRLOG.length=Math.min(ERRLOG.length,30);if(!READY)fatalNote();
+}
+addEventListener("error",e=>logErr(e.message,(e.filename||"").split("/").pop()+":"+(e.lineno||"")));
+addEventListener("unhandledrejection",e=>logErr(e.reason,"promise"));
+const GHOST=new Proxy(function(){},{ // «порожній» елемент: відсутній в index.html елемент не зупиняє запуск усієї програми
+  get(t,k){
+    if(k===Symbol.toPrimitive)return()=>"";
+    if(k==="classList")return{add(){},remove(){},toggle(){return false},contains(){return false}};
+    if(k==="style")return{setProperty(){},removeProperty(){}};
+    if(k==="dataset")return{};
+    if(k==="getBoundingClientRect")return()=>({top:0,left:0,right:0,bottom:0,width:0,height:0});
+    if(k==="querySelector"||k==="closest")return()=>null;
+    if(k==="querySelectorAll")return()=>[];
+    if(k==="children"||k==="childNodes")return[];
+    if(["value","textContent","innerHTML","id","className","placeholder","title"].includes(k))return"";
+    if(["checked","disabled","hidden"].includes(k))return false;
+    if(["offsetHeight","offsetWidth","scrollTop","scrollHeight","selectionStart","selectionEnd"].includes(k))return 0;
+    return()=>GHOST;
+  },
+  set(){return true},apply(){return GHOST}
+});
+function diagText(){
+  const g=f=>{try{return f()}catch(e){return undefined}}; // без eval: політика безпеки застосунку його забороняє
+  return[`Olymp Helper: інтерфейс ${UI_VER}, застосунок ${g(()=>APPV)||"—"}`,
+    `Режим: ${OVERLAY?"оверлей":"головне вікно"}, ${TAURI?"Tauri":"браузер"}, рушій: ${navigator.userAgent.replace(/^.*?(Edg\/[\d.]+|Chrome\/[\d.]+).*$/,"$1")}`,
+    `Відсутні елементи HTML: ${[...MISSING].join(", ")||"немає"}`,
+    `Дані: база ${g(()=>DB.version)||"—"}, новин ${g(()=>NEWS.length)??"—"}, питань ${g(()=>FAQ.length)??"—"}, кодексів ${g(()=>CODES.length)??"—"}, маніфест ${g(()=>MAN)?"є":"немає"}`,
+    `Помилки (${ERRLOG.length}):`,...ERRLOG.map(e=>`  ${e.t} ${e.m} [${e.s}]`)].join("\n");
+}
+function fatalNote(){
+  if(fatalShown||!document.body)return;fatalShown=true;
+  const el=document.createElement("div");el.className="fatal";el.setAttribute("role","alert");
+  const why=MISSING.size?`У файлі index.html немає елементів (${[...MISSING].slice(0,6).join(", ")}): схоже, файли оновлення скопійовано не всі. Скопіюйте в проєкт усі файли з архіву, із заміною.`:`Помилка: ${(ERRLOG[0]&&ERRLOG[0].m)||"невідома"}.`;
+  el.innerHTML=`<span><b>Лаунчер запустився не повністю.</b> <span class="fwhy"></span></span><button class="fcopy">Скопіювати діагностику</button><button class="fx" aria-label="Закрити">×</button>`;
+  el.querySelector(".fwhy").textContent=why;
+  document.body.appendChild(el);
+  el.querySelector(".fcopy").onclick=e=>copyBtn(e.target,diagText());
+  el.querySelector(".fx").onclick=()=>el.remove();
+}
+// якщо після завантаження інтерфейс так і лишився прихованим (збій запуску), показуємо його примусово
+const unstick=()=>setTimeout(()=>{if(!document.hidden&&document.body.classList.contains("pre"))document.body.classList.remove("pre")},5000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)unstick()});unstick();
 const TAURI=!!window.__TAURI__,OVERLAY=new URLSearchParams(location.search).get("mode")==="overlay";
 const invoke=(c,a)=>window.__TAURI__.core.invoke(c,a);
 const acc=c=>c.replace(/ \+ /g,"+").replace("Arrow","");
@@ -35,7 +82,7 @@ const later={};
 // відкладений запис для повзунків: не пишемо зашифрований файл на кожен піксель руху
 function setLater(k,v,ms=300){MEM[k]=v;clearTimeout(later[k]);later[k]=setTimeout(()=>store.set(k,v),ms)}
 
-const $=id=>document.getElementById(id);
+const $=id=>{const e=document.getElementById(id);if(e)return e;if(!DYN_IDS.has(id))MISSING.add(id);return GHOST};
 // ---- сповіщення (toast): стек до 3, типи, автозникнення. Текст може бути функцією: бінд-клавіші підтягуються з актуального стану в момент показу ----
 const TICON={ok:"✓",info:"i",warn:"!"};
 function toast(msg,type){
@@ -188,19 +235,23 @@ async function fetchCached(url,key,valid){
   try{if(!url)throw 0;const r=await fetch(bust(url,1),{cache:"no-store"});if(!r.ok)throw 0;const d=await r.json();if(!valid(d))throw 0;store.set(key,JSON.stringify(d));return{d,src:"net"}}catch(e){}
   const d=parse(store.get(key));return valid(d)?{d,src:"cache"}:{d:null,src:"none"};
 }
+const safe=async(name,f)=>{try{return await f()}catch(e){logErr(e,name)}};
 async function loadAll(manual,prog){
   const p=prog||(()=>{});
-  p(40,"Завантаження налаштувань…");MAN=await getManifest();if(MAN)applyManifest(MAN);
-  p(50,"Завантаження словника пошуку…");const SY=await fetchCached(MAN&&MAN.synonyms_url,"synonyms.cache",validSyn);applySyn(SY.d);
+  p(40,"Завантаження налаштувань…");await safe("маніфест",async()=>{MAN=await getManifest();if(MAN)applyManifest(MAN)});
+  p(50,"Завантаження словника пошуку…");await safe("словник",async()=>{const SY=await fetchCached(MAN&&MAN.synonyms_url,"synonyms.cache",validSyn);applySyn(SY.d)});
   p(55,"Завантаження бази законів…");
-  const L=await fetchCached((MAN&&MAN.laws_url)||DEFAULT_LAWS_URL,"laws.cache",validLaws);
-  applyDB(L.d||FALLBACK);setNet(L.src==="net");
-  if(manual)toast(L.src==="net"?"Базу оновлено до v"+DB.version:L.src==="cache"?"Немає зв’язку. Використано кеш":"Немає зв’язку. Завантажено вбудовану копію");
+  await safe("закони",async()=>{
+    const L=await fetchCached((MAN&&MAN.laws_url)||DEFAULT_LAWS_URL,"laws.cache",validLaws);
+    try{applyDB(L.d||FALLBACK)}catch(e){logErr(e,"закони");applyDB(FALLBACK)} // пошкоджені дані не залишають калькулятор порожнім
+    setNet(L.src==="net");
+    if(manual)toast(L.src==="net"?"Базу оновлено до v"+DB.version:L.src==="cache"?"Немає зв’язку. Використано кеш":"Немає зв’язку. Завантажено вбудовану копію");
+  });
   p(80,"Завантаження довідника…");
-  const F=await fetchCached((MAN&&MAN.faq_url)||DEFAULT_FAQ_URL,"faq.cache",validFaq);applyFaq(F.d);
-  if(MAN&&MAN.news_url){const N=await fetchCached(MAN.news_url,"news.cache",validNews);setNews(N.d?N.d.items:[]);if(N.src==="net")newsAlerts()}else setNews([]);
-  const C=await fetchCached((MAN&&MAN.codes_url)||CODES_URL,"codes.cache",validCodes);applyCodes(C.d);
-  const TP=await fetchCached((MAN&&MAN.templates_url)||TEMPLATES_URL,"templates.cache",validTpl);applyTemplates(TP.d);
+  await safe("довідник",async()=>{const F=await fetchCached((MAN&&MAN.faq_url)||DEFAULT_FAQ_URL,"faq.cache",validFaq);applyFaq(F.d)});
+  await safe("новини",async()=>{if(MAN&&MAN.news_url){const N=await fetchCached(MAN.news_url,"news.cache",validNews);setNews(N.d?N.d.items:[]);if(N.src==="net")newsAlerts()}else setNews([])});
+  await safe("кодекси",async()=>{const C=await fetchCached((MAN&&MAN.codes_url)||CODES_URL,"codes.cache",validCodes);applyCodes(C.d)});
+  await safe("шаблони",async()=>{const TP=await fetchCached((MAN&&MAN.templates_url)||TEMPLATES_URL,"templates.cache",validTpl);applyTemplates(TP.d)});
   p(100,"Готово");
 }
 // Оверлей не робить власних запитів: дані надає головне вікно через спільне зашифроване сховище.
@@ -405,7 +456,7 @@ $("mcopy").onclick=()=>copyBtn($("mcopy"),MIR);
 let FAQ=[],FIDX=[],fcat="";const ftags=new Set();
 function applyFaq(d){
   SIG.faq=d?JSON.stringify(d):"";
-  FAQ=(d&&Array.isArray(d.items)?d.items:[]).map((i,n)=>({...i,id:String(i.id??n),tags:Array.isArray(i.tags)?i.tags.map(String):[],category:String(i.category||"").trim()||"Загальне"}));
+  FAQ=(d&&Array.isArray(d.items)?d.items:[]).filter(x=>x&&typeof x==="object").map((i,n)=>({...i,id:String(i.id??n),tags:Array.isArray(i.tags)?i.tags.map(String):[],category:String(i.category||"").trim()||"Загальне"}));
   renderFaq();
 }
 const qaHtml=i=>`<section class="code qa" data-id="${esc(i.id)}" data-cat="${esc(i.category)}"><button class="code-h" aria-expanded="false"><span class="ct">${esc(i.question)}</span><span class="chev">▶</span></button><div class="gb"><div><div class="ans">${esc(i.answer)}</div><div class="qa-foot"><button data-copy="${esc(i.id)}">Копіювати відповідь</button>${i.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div></div></div></section>`;
@@ -730,6 +781,7 @@ const newsCard=(n,k)=>`<article class="ncard" tabindex="0" role="button" data-n=
 const newsItem=(n,k)=>`<article class="item" tabindex="0" role="button" data-n="${k}"><time>${esc(n.date)}</time><div><h3>${esc(n.title)}</h3>${tagsHtml(n.tags)}<p>${esc(n.summary)}</p></div></article>`;
 let newsSig="";
 function setNews(items,smooth){
+  items=(Array.isArray(items)?items:[]).filter(x=>x&&typeof x==="object");
   newsSig=JSON.stringify(items||[]);
   NEWS=(items||[]).map(nrm);
   if(NEWS.length&&NEWS.every(i=>dmy(i.date)!==null))NEWS.sort((a,b)=>dmy(b.date)-dmy(a.date));
@@ -791,8 +843,8 @@ let CODES=[],rart=null;const ropen=new Set(),AMAP=Object.create(null);
 const akey=(c,a)=>c.id+"::"+String(a.id??a.number);
 function applyCodes(d){
   SIG.codes=d?JSON.stringify(d):"";
-  CODES=(d&&Array.isArray(d.codes)?d.codes:[]).map(c=>({id:String(c.id),title:String(c.title||""),color:c.color||"",abbr:c.abbr||abbrOf(String(c.title||"")),updated:c.updated||"",
-    groups:[...(c.articles&&c.articles.length?[{title:"",articles:c.articles}]:[]),...(c.sections||[]).map(s=>({title:s.title||"",articles:s.articles||[]}))]}));
+  CODES=(d&&Array.isArray(d.codes)?d.codes:[]).filter(x=>x&&typeof x==="object").map(c=>({id:String(c.id),title:String(c.title||""),color:c.color||"",abbr:c.abbr||abbrOf(String(c.title||"")),updated:c.updated||"",
+    groups:[...(Array.isArray(c.articles)&&c.articles.length?[{title:"",articles:c.articles.filter(x=>x&&typeof x==="object")}]:[]),...(Array.isArray(c.sections)?c.sections:[]).filter(x=>x&&typeof x==="object").map(s=>({title:s.title||"",articles:(Array.isArray(s.articles)?s.articles:[]).filter(x=>x&&typeof x==="object")}))]}));
   for(const k in AMAP)delete AMAP[k];
   CODES.forEach(c=>c.groups.forEach(g=>g.articles.forEach(a=>{AMAP[akey(c,a)]={a,c}})));
   if(!AMAP[rart]){const c=CODES.find(x=>x.groups.some(g=>g.articles.length));rart=c?akey(c,c.groups.find(g=>g.articles.length).articles[0]):null;if(c)ropen.add(c.id)}
@@ -1220,6 +1272,7 @@ function newsAlerts(){
   if(TAURI&&(document.hidden||!document.hasFocus()))invoke("notify",{title:"Olymp Helper: "+title,body}).catch(()=>{});
   else toast(`${title}: ${imp[0].title}`+(imp.length>1?" та інші":""));
 }
+$("diagCopy").onclick=()=>{copyBtn($("diagCopy"),diagText())};
 $("notif").onchange=()=>store.set("gov.notif",$("notif").checked?"1":"0");
 $("notifTest").onclick=()=>{
   if(!TAURI){toast("Сповіщення Windows доступні в застосунку");return}
@@ -1317,9 +1370,9 @@ async function main(){
   if(OVERLAY)document.body.classList.remove("pre");
   bp(6,"Ініціалізація…");
   const restored=await preload();RESTORED=restored.length>0;
-  initUi();
-  if(TAURI)await bootTauri();
-  if(OVERLAY){loadNotes();loadFromStore();spotInit();return}
+  await safe("інтерфейс",()=>initUi());
+  if(TAURI)await safe("зв’язок із застосунком",()=>bootTauri());
+  if(OVERLAY){await safe("оверлей",async()=>{loadNotes();loadFromStore();spotInit()});READY=true;if(MISSING.size)fatalNote();return}
   loadNotes();
   let slow=0;setInterval(()=>{if(document.hidden)return;if(!$("hub").classList.contains("hide")||++slow%5===0)refreshNews()},60000);addEventListener("focus",()=>refreshNews());
   if(RESTORED)bp(20,"Відновлюємо збережені дані…");
@@ -1333,8 +1386,9 @@ async function main(){
   }
   // 2. Модулі й дані: маніфест, закони, довідник, кодекси
   bp(52,"Завантаження модулів…");
-  await loadAll(false,(v,t)=>bp(55+v*.4,t));
+  await safe("дані",()=>loadAll(false,(v,t)=>bp(55+v*.4,t)));
   await finish();
+  READY=true;if(MISSING.size)fatalNote();
   if(TAURI&&store.get("gov.autoupd")==="0")checkUpdate(false);
 }
-main();
+main().catch(async e=>{logErr(e,"main");try{await finish()}catch(_){}});

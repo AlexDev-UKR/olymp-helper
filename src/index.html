@@ -137,7 +137,7 @@
      <div class="field"><label for="exe">Процес гри</label><div class="ctl row"><input type="text" id="exe" placeholder="GTA5.exe"><button id="pick">Вибрати…</button></div><p class="hint" id="exeHint"></p></div>
                <div class="field"><label for="ontop">Поверх вікон</label><div class="ctl"><label class="chk"><input type="checkbox" id="ontop"> Завжди поверх інших вікон (для режиму оверлею)</label></div></div>
      <div class="field"><label for="smart">Розумна прозорість</label><div class="ctl"><label class="chk"><input type="checkbox" id="smart"> Робити оверлей прозорішим, коли він не в фокусі</label></div></div>
-     <div class="field"><label for="bgop">Прозорість у фоні: <span id="bgopv">55</span>%</label><div class="ctl"><input type="range" id="bgop" min="20" max="100" value="55"></div><p class="hint">Наскрізний режим (кліки проходять у гру) вмикається кнопкою в шапці оверлею, пунктом меню в треї або клавішею <b id="clickKey">—</b>.</p></div>
+     <div class="field"><label for="bgop">Прозорість у фоні: <span id="bgopv">55</span>%</label><div class="ctl"><input type="range" id="bgop" min="20" max="100" value="55"></div><p class="hint">Наскрізний режим (кліки проходять у гру) вмикається в меню шестірні оверлею, пунктом меню в треї або клавішею <b id="clickKey">—</b>.</p></div>
      <div class="field"><label for="op">Прозорість: <span id="opv">90</span>%</label><div class="ctl"><input type="range" id="op" min="40" max="100" value="90"></div></div>
     </div>
     <div class="card group"><h2>Гарячі клавіші</h2>
@@ -154,13 +154,16 @@
      <div class="field"><label for="notif">Важливі новини</label><div class="ctl"><label class="chk"><input type="checkbox" id="notif"> Показувати сповіщення Windows про новини з тегом «Важливо»</label></div></div>
      <div class="field"><label>Перевірка</label><div class="ctl row"><button id="notifTest">Показати тестове сповіщення</button><span class="hint" id="notifMsg"></span></div></div>
     </div>
+    <div class="card group"><h2>Діагностика</h2>
+     <div class="field"><label>Журнал</label><div class="ctl row"><button id="diagCopy">Скопіювати діагностику</button><span class="hint">Версії, стан даних і помилки. Надішліть цей текст розробнику, якщо щось працює не так.</span></div></div>
+    </div>
     <div class="card group"><h2>Вигляд</h2>
      <div class="field"><label>Теми</label><div class="ctl"><div class="themes" id="themes"></div></div></div>
      <div class="field"><label>Власні теми <span class="note" id="themeCnt"></span></label><div class="ctl row"><span class="themes" id="cthemes"></span><button id="newTheme">Створити тему</button></div></div>
      <div class="field"><label for="fz">Розмір шрифту: <span id="fzv">100</span>%</label><div class="ctl"><input type="range" id="fz" min="80" max="150" value="100"></div></div>
     </div>
     <div class="card group"><h2>Профіль налаштувань</h2>
-     <p class="note" style="margin-bottom:.5em">Код містить тему, прозорість, бінди, режими та положення оверлею. Ним зручно ділитися з іншими гравцями.</p>
+     <p class="note" style="margin-bottom:.5em">Код містить тему, прозорість, бінди, режими, положення оверлею, набори статей і шаблон рапорту. Ним зручно ділитися з іншими гравцями.</p>
      <textarea id="presetCode" class="code-box" rows="4" placeholder="Тут з’явиться код профілю. Щоб застосувати чужий, вставте його сюди й натисніть «Імпортувати»"></textarea>
      <div class="row" style="margin-top:.6em"><button id="presetExport">Експортувати</button><button class="pri" id="presetImport">Імпортувати</button><span class="hint" id="presetMsg"></span></div>
     </div>
@@ -203,14 +206,16 @@
 
 <div class="modal hide" id="reportModal" role="dialog" aria-modal="true" aria-labelledby="rT"><div class="card wide">
  <h2 id="rT">Рапорт або протокол</h2>
+ <div class="rscroll">
  <p class="note">Шаблон можна редагувати: поля у фігурних дужках підставляються автоматично. Власні поля (наприклад, {ім'я}) заповнюються нижче.</p>
  <div class="rfields" id="rFields"></div>
  <label class="rl" for="rTpl">Шаблон</label>
- <textarea id="rTpl" rows="9" spellcheck="false"></textarea>
+ <textarea id="rTpl" rows="6" spellcheck="false"></textarea>
  <div class="chips" id="rChips" aria-label="Вставити поле"></div>
  <label class="rl">Попередній перегляд</label>
  <pre class="rprev sel-ok" id="rPrev"></pre>
- <div class="row" style="margin-top:.8em"><button class="pri" id="rCopy">Скопіювати рапорт</button><button id="rReset">Скинути шаблон</button><button id="rClose">Закрити</button></div>
+ </div>
+ <div class="ract"><button class="pri" id="rCopy">Скопіювати рапорт</button><button id="rReset">Скинути шаблон</button><button id="rClose">Закрити</button></div>
 </div></div>
 <div class="modal hide" id="newsDetail" role="dialog" aria-modal="true" aria-labelledby="ndT"><div class="card big">
  <div class="row between" style="align-items:flex-start"><div><div class="ntags" id="ndTags"></div><h2 id="ndT" style="margin:.4em 0 .1em"></h2><div class="note" id="ndDate"></div></div><button id="ndClose">Закрити</button></div>
